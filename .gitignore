@@ -3,6 +3,7 @@ Source/**/bin/
 Source/**/obj/
 Assemblies/**/
 1.6/Assemblies/**/
+1.7/Assemblies/**/
 
 # IDE / Rider / Visual Studio
 *.user
@@ -17,3 +18,5 @@ Assemblies/**/
 *.nupkg
 packages/
 
+# Baked asset packs
+Assets.zip*

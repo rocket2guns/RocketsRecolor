@@ -1,31 +1,24 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
-using System.Linq;
+using System.Globalization;
 using RimWorld;
 using UnityEngine;
 using Verse;
 
 namespace RecolorClothing
 {
-    /// <summary>
-    /// Color chooser dialog matching CraftWithColor's SelectColorDialog layout:
-    /// - Left side: large color preview, RGB sliders, hex/decimal input
-    /// - Right side: Standard color grid, Saved color grid (from CWC if available)
-    /// - Bottom: Delete, Save, Cancel, Accept buttons
-    /// </summary>
+    /// <summary>Mirrors Craft With Color's colour dialog layout: preview, sliders and hex on the left, colour grids on the right.</summary>
     public class Dialog_ChooseRecolorColor : Window
     {
         private readonly RecolorBill bill;
         private readonly Color originalColor;
         private Color color;
 
-        // Color lists
         private readonly List<Color> standardColors;
-        private readonly List<Color> savedColors; // null if CWC not present
+        private readonly List<Color> savedColors;
 
         private static Rect lastWindowRect;
 
-        // Layout constants — matching CWC's SelectColorDialog
         private const float DIALOG_MARGIN = 24f;
         private const float DIALOG_LABEL_HEIGHT = 32f;
         private const float DIALOG_LABEL_MARGIN_TOP = 16f;
@@ -57,13 +50,13 @@ namespace RecolorClothing
         private const float WIDTH = 2 * DIALOG_MARGIN + CONTENT_WIDTH;
         private const float HEIGHT = 2 * DIALOG_MARGIN + DIALOG_LABEL_HEIGHT + CONTENT_HEIGHT;
 
-        private static readonly Color dimmedMult = new Color(0.4f, 0.4f, 0.4f);
+        private static readonly Color dimmedMult = new(0.4f, 0.4f, 0.4f);
         private static Color normalColor;
         private static Color dimmedColor;
         private static GUIStyle textBoxRightAlign;
         private static bool setupDone;
 
-        public override Vector2 InitialSize => new Vector2(WIDTH, HEIGHT);
+        public override Vector2 InitialSize => new(WIDTH, HEIGHT);
         protected override float Margin => DIALOG_LABEL_MARGIN_TOP;
 
         public Dialog_ChooseRecolorColor(RecolorBill bill)
@@ -82,12 +75,12 @@ namespace RecolorClothing
 
         private static List<Color> GetStandardColors()
         {
-            var colors = (
-                from x in DefDatabase<ColorDef>.AllDefsListForReading
-                where x.colorType == ColorType.Ideo || x.colorType == ColorType.Misc
-                select x.color
-            ).ToList();
-            colors.SortByColor(c => c);
+            var defs = DefDatabase<ColorDef>.AllDefsListForReading;
+            var colors = new List<Color>(defs.Count);
+            for (var i = 0; i < defs.Count; i++)
+                if (defs[i].colorType is ColorType.Ideo or ColorType.Misc)
+                    colors.Add(defs[i].color);
+            colors.SortByColor(static c => c);
             return colors;
         }
 
@@ -114,98 +107,95 @@ namespace RecolorClothing
 
         public override void OnAcceptKeyPressed()
         {
+            Accept();
+            base.OnAcceptKeyPressed();
+        }
+
+        private void Accept()
+        {
             bill.chosenColor = color;
             bill.isRandomColor = false;
-            base.OnAcceptKeyPressed();
         }
 
         private static void Setup()
         {
-            if (!setupDone)
-            {
-                normalColor = GUI.color;
-                dimmedColor = Dimmed(normalColor);
-                textBoxRightAlign = new GUIStyle(Text.CurTextFieldStyle)
-                {
-                    alignment = TextAnchor.MiddleRight
-                };
-                setupDone = true;
-            }
+            if (setupDone) return;
+            normalColor = GUI.color;
+            dimmedColor = normalColor * dimmedMult;
+            textBoxRightAlign = new GUIStyle(Text.CurTextFieldStyle) { alignment = TextAnchor.MiddleRight };
+            setupDone = true;
         }
-
-        private static Color Dimmed(Color c) => c * dimmedMult;
 
         public override void DoWindowContents(Rect inRect)
         {
             Setup();
 
-            bool hasSaved = savedColors != null && savedColors.Count > 0;
+            var hasSaved = savedColors is { Count: > 0 };
 
-            Rect labelRect = inRect.TopPartPixels(DIALOG_LABEL_HEIGHT).ContractedBy(DIALOG_MARGIN_ADJUST, 0f);
+            var labelRect = inRect.TopPartPixels(DIALOG_LABEL_HEIGHT).ContractedBy(DIALOG_MARGIN_ADJUST, 0f);
             inRect = inRect.BottomPartPixels(inRect.height - DIALOG_LABEL_HEIGHT).ContractedBy(DIALOG_MARGIN_ADJUST);
 
-            TextAnchor anchor = Text.Anchor;
+            var anchor = Text.Anchor;
 
-            // Title
             Text.Font = GameFont.Medium;
             Widgets.Label(labelRect, "Select Color");
             Text.Font = GameFont.Small;
 
-            // --- Left side: preview, sliders, hex ---
-            Rect colorRect = new Rect(inRect.x, inRect.y, COLOR_WIDTH, COLOR_HEIGHT);
-            Rect[] sliderRect = SliceHorizontal(
-                new Rect(inRect.x, colorRect.yMax + SMALL_GAP, COLOR_WIDTH, SLIDERS_HEIGHT), 3);
-            Rect hexRect = new Rect(inRect.x, sliderRect[2].yMax + SMALL_GAP, COLOR_WIDTH, TEXT_BOX_HEIGHT);
+            var colorRect = new Rect(inRect.x, inRect.y, COLOR_WIDTH, COLOR_HEIGHT);
+            Span<Rect> sliderRect = stackalloc Rect[3];
+            SliceHorizontal(new Rect(inRect.x, colorRect.yMax + SMALL_GAP, COLOR_WIDTH, SLIDERS_HEIGHT), sliderRect);
+            var hexRect = new Rect(inRect.x, sliderRect[2].yMax + SMALL_GAP, COLOR_WIDTH, TEXT_BOX_HEIGHT);
 
-            // Color preview swatch
             Widgets.DrawBoxSolid(colorRect, color);
 
-            // RGB sliders
             Text.Anchor = TextAnchor.MiddleLeft;
             ColorSlider(sliderRect[0], "R", ref color.r);
             ColorSlider(sliderRect[1], "G", ref color.g);
             ColorSlider(sliderRect[2], "B", ref color.b);
 
-            // Hex + decimal input
             ColorBoxes(hexRect, ref color);
 
-            // --- Right side: color grids ---
             Text.Anchor = TextAnchor.UpperLeft;
-            float colorListsLeft = colorRect.xMax + GAP;
-            Rect colorList = new Rect(colorListsLeft, inRect.y, COLOR_LIST_WIDTH, 0f);
+            var colorList = new Rect(colorRect.xMax + GAP, inRect.y, COLOR_LIST_WIDTH, 0f);
 
             DrawColorGrid(ref colorList, ref color, "Standard", standardColors, COLOR_LIST_STANDARD_ROWS);
             if (hasSaved)
-            {
                 DrawColorGrid(ref colorList, ref color, "Saved", savedColors, COLOR_LIST_SAVED_ROWS);
-            }
 
-            // --- Buttons ---
-            Rect[] buttonRect = SliceVertical(
-                new Rect(inRect.x, inRect.yMax - BUTTONS_HEIGHT, inRect.width, BUTTONS_HEIGHT),
-                hasSaved ? 4 : 2, BUTTONS_GAP);
+            Span<Rect> buttonRect = stackalloc Rect[4];
+            buttonRect = buttonRect[..(hasSaved ? 4 : 2)];
+            SliceVertical(new Rect(inRect.x, inRect.yMax - BUTTONS_HEIGHT, inRect.width, BUTTONS_HEIGHT), buttonRect, BUTTONS_GAP);
 
             Text.Anchor = anchor;
 
-            int btnIdx = 0;
+            var next = 0;
             if (hasSaved)
             {
-                bool isSaved = savedColors.FindIndex(c => c.IndistinguishableFrom(color)) > -1;
-                DrawButton(buttonRect[btnIdx++], "Delete", () => savedColors.Remove(color), isSaved);
-                DrawButton(buttonRect[btnIdx++], "Save", () => savedColors.Add(color),
-                    !isSaved && savedColors.Count < COLOR_LIST_SAVED_ROWS * COLOR_LIST_COLUMNS);
+                var isSaved = IndexOfSaved(color) > -1;
+                if (DrawButton(buttonRect[next++], "Delete", isSaved))
+                    savedColors.Remove(color);
+                if (DrawButton(buttonRect[next++], "Save", !isSaved && savedColors.Count < COLOR_LIST_SAVED_ROWS * COLOR_LIST_COLUMNS))
+                    savedColors.Add(color);
             }
-            DrawButton(buttonRect[btnIdx++], "Cancel", () =>
+
+            if (DrawButton(buttonRect[next++], "Cancel"))
             {
                 bill.chosenColor = originalColor;
                 Close();
-            });
-            DrawButton(buttonRect[btnIdx], "Accept", () =>
+            }
+
+            if (DrawButton(buttonRect[next], "Accept"))
             {
-                bill.chosenColor = color;
-                bill.isRandomColor = false;
+                Accept();
                 Close();
-            });
+            }
+        }
+
+        private int IndexOfSaved(Color target)
+        {
+            for (var i = 0; i < savedColors.Count; i++)
+                if (savedColors[i].IndistinguishableFrom(target)) return i;
+            return -1;
         }
 
         private static void ColorSlider(Rect rect, string label, ref float value)
@@ -217,12 +207,11 @@ namespace RecolorClothing
             value = Widgets.HorizontalSlider(rect, value, 0f, 1f);
         }
 
-        private static void DrawColorGrid(ref Rect rect, ref Color color, string label,
-            List<Color> colors, int rows)
+        private static void DrawColorGrid(ref Rect rect, ref Color color, string label, List<Color> colors, int rows)
         {
             rect.height = COLOR_LIST_HEIGHT + rows * COLOR_LIST_SQUARE_SIZE;
-            float colorsHeight = rows * COLOR_LIST_SQUARE_SIZE - COLOR_LIST_COLORS_ADJUST;
-            Rect innerRect = rect.ContractedBy(COLOR_LIST_MARGIN);
+            var colorsHeight = rows * COLOR_LIST_SQUARE_SIZE - COLOR_LIST_COLORS_ADJUST;
+            var innerRect = rect.ContractedBy(COLOR_LIST_MARGIN);
 
             GUI.color = dimmedColor;
             Widgets.DrawBox(rect);
@@ -230,35 +219,29 @@ namespace RecolorClothing
 
             Widgets.Label(innerRect.TopPartPixels(COLOR_LIST_LABEL_HEIGHT), label);
 
-            // Draw color swatches
-            Rect colorsRect = innerRect.BottomPartPixels(colorsHeight);
-            int cols = COLOR_LIST_COLUMNS;
-            float squareSize = COLOR_LIST_SQUARE_SIZE;
+            var colorsRect = innerRect.BottomPartPixels(colorsHeight);
+            var count = Math.Min(colors.Count, rows * COLOR_LIST_COLUMNS);
 
-            for (int i = 0; i < colors.Count && i < rows * cols; i++)
+            for (var i = 0; i < count; i++)
             {
-                int col = i % cols;
-                int row = i / cols;
-                Rect swatch = new Rect(
-                    colorsRect.x + col * squareSize,
-                    colorsRect.y + row * squareSize,
-                    squareSize - 2f,
-                    squareSize - 2f);
+                var swatch = new Rect(
+                    colorsRect.x + i % COLOR_LIST_COLUMNS * COLOR_LIST_SQUARE_SIZE,
+                    colorsRect.y + i / COLOR_LIST_COLUMNS * COLOR_LIST_SQUARE_SIZE,
+                    COLOR_LIST_SQUARE_SIZE - 2f,
+                    COLOR_LIST_SQUARE_SIZE - 2f);
 
                 Widgets.DrawBoxSolid(swatch, colors[i]);
 
                 if (colors[i].IndistinguishableFrom(color))
                 {
-                    Color old = GUI.color;
+                    var old = GUI.color;
                     GUI.color = Color.white;
                     Widgets.DrawBox(swatch, 2);
                     GUI.color = old;
                 }
 
                 if (Widgets.ButtonInvisible(swatch))
-                {
                     color = colors[i];
-                }
             }
 
             rect.y += rect.height + GAP;
@@ -266,28 +249,24 @@ namespace RecolorClothing
 
         private static void ColorBoxes(Rect rect, ref Color color)
         {
-            string wideHex = "FFFFFF";
-            string wideDec = "255";
-            float hexWidth = Text.CalcSize(wideHex).x + TEXT_BOX_MARGIN;
-            float decWidth = Text.CalcSize(wideDec).x + TEXT_BOX_MARGIN;
-            Rect hexRect = rect.LeftPartPixels(hexWidth);
-            Rect[] decRect = SliceVertical(rect.RightPartPixels(3f * decWidth), 3, 1f);
-            Rect slashRect = new Rect(hexRect.xMax + 0.8f, rect.y + 1.6f,
-                decRect[0].x - hexRect.xMax, rect.height);
+            var hexWidth = Text.CalcSize("FFFFFF").x + TEXT_BOX_MARGIN;
+            var decWidth = Text.CalcSize("255").x + TEXT_BOX_MARGIN;
+            var hexRect = rect.LeftPartPixels(hexWidth);
+            Span<Rect> decRect = stackalloc Rect[3];
+            SliceVertical(rect.RightPartPixels(3f * decWidth), decRect, 1f);
+            var slashRect = new Rect(hexRect.xMax + 0.8f, rect.y + 1.6f, decRect[0].x - hexRect.xMax, rect.height);
 
             Color32 col32 = color;
-            uint colInt = (((uint)col32.r) << 16) | (((uint)col32.g) << 8) | ((uint)col32.b);
-            string oldHex = Convert.ToString(colInt, 16).ToUpper().PadLeft(6, '0');
-            string newHex = Widgets.TextField(hexRect, oldHex).ToUpper();
+            var oldHex = ColorText.Hex(col32);
+            var newHex = Widgets.TextField(hexRect, oldHex).ToUpper();
             if (oldHex != newHex)
             {
                 if (oldHex.Length != newHex.Length)
                     newHex = newHex.PadRight(6, '0').Substring(0, 6);
-                try { colInt = Convert.ToUInt32(newHex, 16); }
-                catch { return; }
-                col32.r = (byte)(colInt >> 16);
-                col32.g = (byte)((colInt >> 8) & 0xff);
-                col32.b = (byte)(colInt & 0xff);
+                if (!uint.TryParse(newHex, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var rgb)) return;
+                col32.r = (byte)(rgb >> 16);
+                col32.g = (byte)((rgb >> 8) & 0xff);
+                col32.b = (byte)(rgb & 0xff);
                 color = col32;
             }
 
@@ -304,54 +283,41 @@ namespace RecolorClothing
 
         private static void ColorDecBox(Rect rect, ref float value)
         {
-            int intValue = Mathf.RoundToInt(255f * value);
-            string oldText = intValue.ToString();
-            string newText = GUI.TextField(rect, oldText, textBoxRightAlign);
-            if (oldText != newText)
-            {
-                try
-                {
-                    uint newIntValue = Convert.ToUInt32(newText);
-                    value = Mathf.Clamp(newIntValue / 255f, 0f, 1f);
-                }
-                catch { }
-            }
+            var oldText = ColorText.Byte(Mathf.RoundToInt(255f * value));
+            var newText = GUI.TextField(rect, oldText, textBoxRightAlign);
+            if (oldText == newText) return;
+            if (uint.TryParse(newText, out var entered))
+                value = Mathf.Clamp(entered / 255f, 0f, 1f);
         }
 
-        private void DrawButton(Rect rect, string label, Action action, bool active = true)
+        private static bool DrawButton(Rect rect, string label, bool active = true)
         {
             GUI.color = active ? normalColor : dimmedColor;
-            bool pressed = Widgets.ButtonText(rect, label, active: active);
+            var pressed = Widgets.ButtonText(rect, label, active: active);
             GUI.color = normalColor;
-            if (pressed) action();
+            return pressed;
         }
 
-        // Utility: split a rect into N horizontal rows
-        private static Rect[] SliceHorizontal(Rect rect, int n, float gap = 0f)
+        private static void SliceHorizontal(Rect rect, Span<Rect> rows, float gap = 0f)
         {
-            float height = (rect.height - gap * (n - 1)) / n;
-            Rect[] result = new Rect[n];
-            for (int i = 0; i < n; i++)
+            var height = (rect.height - gap * (rows.Length - 1)) / rows.Length;
+            for (var i = 0; i < rows.Length; i++)
             {
-                result[i] = rect;
-                result[i].height = height;
-                result[i].y = rect.y + i * (height + gap);
+                rows[i] = rect;
+                rows[i].height = height;
+                rows[i].y = rect.y + i * (height + gap);
             }
-            return result;
         }
 
-        // Utility: split a rect into N vertical columns
-        private static Rect[] SliceVertical(Rect rect, int n, float gap = 0f)
+        private static void SliceVertical(Rect rect, Span<Rect> columns, float gap = 0f)
         {
-            float width = (rect.width - gap * (n - 1)) / n;
-            Rect[] result = new Rect[n];
-            for (int i = 0; i < n; i++)
+            var width = (rect.width - gap * (columns.Length - 1)) / columns.Length;
+            for (var i = 0; i < columns.Length; i++)
             {
-                result[i] = rect;
-                result[i].width = width;
-                result[i].x = rect.x + i * (width + gap);
+                columns[i] = rect;
+                columns[i].width = width;
+                columns[i].x = rect.x + i * (width + gap);
             }
-            return result;
         }
     }
 }

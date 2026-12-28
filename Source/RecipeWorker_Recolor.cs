@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using RimWorld;
-using UnityEngine;
 using Verse;
 using Verse.AI;
 
@@ -22,56 +21,51 @@ namespace RecolorClothing
                 Log.Error("[RecolorClothing] Could not find RecolorBill. Color not applied.");
                 return;
             }
-            var color = recolorBill.GetColorForIteration();
-            foreach (var item in ingredients)
-            {
-                if (item == null || item.Destroyed)
-                    continue;
 
-                if (item.def == ThingDefOf.Dye)
-                    continue;
+            var color = recolorBill.GetColorForIteration();
+            for (var i = 0; i < ingredients.Count; i++)
+            {
+                var item = ingredients[i];
+                if (item == null || item.Destroyed || item.def == ThingDefOf.Dye) continue;
 
                 var comp = item.TryGetComp<CompColorable>();
                 if (comp != null)
                 {
                     comp.SetColor(color);
+                    continue;
                 }
-                else
-                {
-                    Log.Warning($"[RecolorClothing] {item.def.defName} has no CompColorable.");
-                }
+
+                WarnNotColorable(item.def.defName);
             }
+        }
+
+        private static void WarnNotColorable(string defName)
+        {
+            var sb = new SpanBuilder(stackalloc char[CharBuffer._256]);
+            sb.Append("[RecolorClothing] ");
+            sb.Append(defName);
+            sb.Append(" has no CompColorable.");
+            Log.Warning(sb.ToString());
         }
 
         private static RecolorBill FindRecolorBill(Pawn billDoer)
         {
             var job = billDoer?.CurJob;
-            if (job is null)
-                return null;
+            if (job is null) return null;
 
             var jobBill = job.bill;
-            if (jobBill is RecolorBill rb)
-                return rb;
+            if (jobBill is RecolorBill direct) return direct;
 
-            // Check the bill stack on job.bill
-            if (jobBill?.billStack != null)
-            {
-                foreach (var b in jobBill.billStack)
-                {
-                    if (b is RecolorBill candidate)
-                        return candidate;
-                }
-            }
+            return FirstRecolorBill(jobBill?.billStack)
+                ?? FirstRecolorBill((job.GetTarget(TargetIndex.A).Thing as IBillGiver)?.BillStack);
+        }
 
-            var workbench = job.GetTarget(TargetIndex.A).Thing;
-            if (workbench is IBillGiver { BillStack: not null } giver)
-            {
-                foreach (var b in giver.BillStack)
-                {
-                    if (b is RecolorBill candidate)
-                        return candidate;
-                }
-            }
+        private static RecolorBill FirstRecolorBill(BillStack stack)
+        {
+            if (stack == null) return null;
+            var bills = stack.Bills;
+            for (var i = 0; i < bills.Count; i++)
+                if (bills[i] is RecolorBill bill) return bill;
             return null;
         }
     }

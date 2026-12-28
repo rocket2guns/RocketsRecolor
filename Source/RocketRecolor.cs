@@ -1,14 +1,4 @@
-﻿using System.Collections.Generic;
-using System.Globalization;
-using System.Linq;
-using System.Reflection;
-using HarmonyLib;
-using RimWorld;
 using Verse;
-using UnityEngine;
-using Verse.AI;
-using Verse.AI.Group;
-using Verse.Grammar;
 
 namespace RecolorClothing
 {

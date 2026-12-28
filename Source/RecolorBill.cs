@@ -1,4 +1,4 @@
-﻿using RimWorld;
+using RimWorld;
 using UnityEngine;
 using Verse;
 
@@ -7,42 +7,28 @@ namespace RecolorClothing
     public class RecolorBill : Bill_Production
     {
         public Color chosenColor = Color.white;
-        public bool isRandomColor = false;
+        public bool isRandomColor;
 
         public RecolorBill() { }
 
-        public RecolorBill(RecipeDef recipe) : base(recipe, null)
-        {
-        }
+        public RecolorBill(RecipeDef recipe) : base(recipe, null) { }
 
-        /// <summary>
-        /// Get the color for this iteration. If random, roll a new one each time.
-        /// </summary>
+        public static Color RandomColor() => Random.ColorHSV(0f, 1f, 0.3f, 1f, 0.3f, 1f);
+
+        /// <summary>A random bill rolls a new colour for every item it completes.</summary>
         public Color GetColorForIteration()
         {
-            if (isRandomColor)
-            {
-                chosenColor = Random.ColorHSV(0f, 1f, 0.3f, 1f, 0.3f, 1f);
-            }
+            if (isRandomColor) chosenColor = RandomColor();
             return chosenColor;
         }
 
         public override bool IsFixedOrAllowedIngredient(Thing thing)
         {
-            if (!base.IsFixedOrAllowedIngredient(thing))
-                return false;
+            if (!base.IsFixedOrAllowedIngredient(thing)) return false;
+            if (isRandomColor || thing is not Apparel) return true;
 
-            // Don't filter apparel when random — any color is fine to recolor
-            if (thing is Apparel && !isRandomColor)
-            {
-                CompColorable comp = thing.TryGetComp<CompColorable>();
-                if (comp != null && comp.Active && comp.Color.IndistinguishableFrom(chosenColor))
-                {
-                    return false;
-                }
-            }
-
-            return true;
+            var comp = thing.TryGetComp<CompColorable>();
+            return comp is not { Active: true } || !comp.Color.IndistinguishableFrom(chosenColor);
         }
 
         public override void ExposeData()

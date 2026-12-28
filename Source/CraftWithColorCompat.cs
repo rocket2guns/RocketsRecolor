@@ -1,21 +1,17 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Reflection;
 using HarmonyLib;
-using RimWorld;
 using UnityEngine;
 using Verse;
 
 namespace RecolorClothing
 {
-    /// <summary>
-    /// Soft dependency on Craft With Color.
-    /// If present, we read their saved colors so the user sees
-    /// the same palette in our recolor dialog.
-    /// </summary>
+    /// <summary>Soft dependency: when Craft With Color is active its saved palette is shared, as the live list.</summary>
     public static class CraftWithColorCompat
     {
+        private const string PackageId = "kathanon.craftwithcolor";
+
         private static bool checkedAvailability;
         private static bool isAvailable;
         private static PropertyInfo savedColorsProp;
@@ -24,24 +20,26 @@ namespace RecolorClothing
         {
             get
             {
-                if (!checkedAvailability)
-                {
-                    checkedAvailability = true;
-                    isAvailable = DetectMod();
-                }
-                return isAvailable;
+                if (checkedAvailability) return isAvailable;
+                checkedAvailability = true;
+                return isAvailable = DetectMod();
             }
+        }
+
+        private static bool IsActive()
+        {
+            foreach (var mod in ModLister.AllInstalledMods)
+                if (mod.Active && mod.PackageIdNonUnique == PackageId) return true;
+            return false;
         }
 
         private static bool DetectMod()
         {
             try
             {
-                if (!ModLister.AllInstalledMods.Any(
-                    m => m.PackageIdNonUnique == "kathanon.craftwithcolor" && m.Active))
-                    return false;
+                if (!IsActive()) return false;
 
-                Type stateType = AccessTools.TypeByName("CraftWithColor.State");
+                var stateType = AccessTools.TypeByName("CraftWithColor.State");
                 if (stateType == null) return false;
 
                 savedColorsProp = AccessTools.Property(stateType, "SavedColors");
@@ -52,15 +50,19 @@ namespace RecolorClothing
             }
             catch (Exception e)
             {
-                Log.Warning($"[RecolorClothing] Failed to detect Craft With Color: {e.Message}");
+                WarnDetectFailed(e.Message);
                 return false;
             }
         }
 
-        /// <summary>
-        /// Get CraftWithColor's saved colors. Returns null if CWC is not loaded.
-        /// This is their live list — reads and writes are shared.
-        /// </summary>
+        private static void WarnDetectFailed(string reason)
+        {
+            var sb = new SpanBuilder(stackalloc char[CharBuffer._1024]);
+            sb.Append("[RecolorClothing] Failed to detect Craft With Color: ");
+            sb.Append(reason);
+            Log.Warning(sb.ToString());
+        }
+
         public static List<Color> GetSavedColors()
         {
             if (!IsAvailable) return null;
@@ -72,21 +74,6 @@ namespace RecolorClothing
             {
                 return null;
             }
-        }
-
-        /// <summary>
-        /// Get the standard ColorDef colors, matching CWC's filtering.
-        /// </summary>
-        public static List<Color> GetStandardColors()
-        {
-            // Match CraftWithColor's SelectColorDialog.DefaultColors logic
-            var colors = (
-                from x in DefDatabase<ColorDef>.AllDefsListForReading
-                where x.colorType == ColorType.Ideo || x.colorType == ColorType.Misc
-                select x.color
-            ).ToList();
-            colors.SortByColor(c => c);
-            return colors;
         }
     }
 }
