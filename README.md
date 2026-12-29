@@ -1,6 +1,6 @@
 # Rocket's Recoloring
 
-A RimWorld 1.6 and 1.7 mod that adds a **recolor clothing** work order to crafting spots and tailoring benches. Pawns haul existing clothing and one dye to the bench, then recolor the clothing to the colour chosen on the bill.
+A RimWorld 1.7 mod that adds a **recolor clothing** work order to crafting spots and tailoring benches. Pawns haul existing clothing and one dye to the bench, then recolor the clothing to the colour chosen on the bill.
 
 ## What you get in-game
 
@@ -24,8 +24,7 @@ A RimWorld 1.6 and 1.7 mod that adds a **recolor clothing** work order to crafti
 ```
 About/              Mod metadata.
 LoadFolders.xml     Maps each game version to its folder.
-1.6/                Defs for RimWorld 1.6; its Assemblies folder holds the frozen 1.6 DLL.
-1.7/                Defs for RimWorld 1.7; build output goes to its Assemblies folder.
+1.7/                Defs; build output goes to its Assemblies folder.
 Source/             C# source (csproj + .cs files).
 ```
 
@@ -37,5 +36,3 @@ Built DLLs are not tracked in git.
 2. Game and Harmony references restore from NuGet (`Krafs.Rimworld.Ref`, `Lib.Harmony.Ref`).
 3. Float Sub-Menus is referenced from its Steam Workshop folder. If yours is elsewhere, pass `-p:FloatSubMenuDir=<path to its 1.7\Assemblies>`.
 4. Build. Output goes to `1.7/Assemblies/`.
-
-The source no longer builds for 1.6.
